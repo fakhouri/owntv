@@ -38,6 +38,7 @@ import tv.own.owntv.core.theme.UiFontScale
 import tv.own.owntv.core.theme.UiZoom
 import tv.own.owntv.core.categorylock.CategoryRelock
 import tv.own.owntv.core.categorylock.SealedPlaybackGuard
+import tv.own.owntv.features.home.TrendingRefresher
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ShellViewModel(
@@ -55,10 +56,14 @@ class ShellViewModel(
     private val importFinalizer: tv.own.owntv.core.sync.ImportFinalizer,
     private val categoryUnlocks: CategoryUnlockSession,
     private val customize: CustomizationStore,
+    private val trendingRefresher: TrendingRefresher,
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "OwnTVHome"
+
+        /** Startup waits this long so the forced download never competes with the first screen. */
+        private const val TRENDING_STARTUP_DELAY_MS = 15_000L
     }
 
     /** Which player presentation is on screen, and which section armed it. Held here rather than in
@@ -119,6 +124,36 @@ class ShellViewModel(
     /** The Auto refresh settings — core's [tv.own.owntv.core.sync.AutoRefresh], shared with the phone. */
     fun checkAutoRefresh(includeStartup: Boolean) {
         viewModelScope.launch { autoRefresh.check(includeStartup) }
+    }
+
+    // Set once the startup check has waited out its delay; resume checks are ignored until then, so the
+    // onStart that accompanies a cold launch cannot skip the delay.
+    private var trendingStartupSettled = false
+    private var trendingStartupPending = false
+
+    /**
+     * Keeps Now trending current: a forced refresh when the last one is over a day old (see
+     * [TrendingRefresher.refreshIfStale] for the other conditions). [startup] is the once-per-launch call,
+     * which waits [TRENDING_STARTUP_DELAY_MS] first; the resume calls that follow are immediate.
+     */
+    fun refreshTrendingIfStale(startup: Boolean = false) {
+        if (startup) {
+            if (trendingStartupSettled || trendingStartupPending) return
+            trendingStartupPending = true
+        } else if (!trendingStartupSettled) {
+            return
+        }
+        viewModelScope.launch {
+            if (startup) {
+                kotlinx.coroutines.delay(TRENDING_STARTUP_DELAY_MS)
+                trendingStartupSettled = true
+            }
+            val profileId = currentProfileId() ?: return@launch
+            val result = runCatching { trendingRefresher.refreshIfStale(profileId) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+            Log.d(TAG, "trending refreshIfStale profile=$profileId startup=$startup result=$result")
+        }
     }
 
     /**

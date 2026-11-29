@@ -412,8 +412,12 @@ class HomeViewModel(
         val data = feed.load(profileId)
         _uiState.value = HomeUiState(
             trendingItems = data.trendingItems,
-            activeTrendingIndex = previous.activeTrendingIndex
-                .coerceIn(0, (data.trendingItems.size - 1).coerceAtLeast(0)),
+            // A background refresh rewrites the list: follow the title on screen, not the position.
+            activeTrendingIndex = anchoredTrendingIndex(
+                previousKey = previous.trendingItems.getOrNull(previous.activeTrendingIndex)?.stableKey,
+                previousIndex = previous.activeTrendingIndex,
+                newKeys = data.trendingItems.map { it.stableKey },
+            ),
             trendingPreferredLanguage = data.trendingPreferredLanguage,
             trendingSeasonCounts = data.trendingSeasonCounts,
             trendingExtras = previous.trendingExtras.filterKeys { key -> data.trendingItems.any { it.stableKey == key } },

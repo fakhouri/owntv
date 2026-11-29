@@ -166,6 +166,9 @@ open class MainActivity : ComponentActivity() {
         // Staleness-based auto refresh on resume (interval modes only — STARTUP is cold-start only). The
         // ViewModel throttles this internally so a quick toggle doesn't re-run the check.
         shellViewModel.checkAutoRefresh(includeStartup = false)
+        // Now trending: forced refresh when the last one is over a day old. Ignored until the delayed
+        // startup check below has run, so a cold launch does not skip that delay.
+        shellViewModel.refreshTrendingIfStale()
     }
 
     /**
@@ -356,7 +359,11 @@ open class MainActivity : ComponentActivity() {
 
             // "Refresh on startup" — re-sync sources once the active profile is known.
             LaunchedEffect(activeProfileId) {
-                if ((activeProfileId ?: -1L) >= 0L) viewModel.checkAutoRefresh(includeStartup = true)
+                if ((activeProfileId ?: -1L) >= 0L) {
+                    viewModel.checkAutoRefresh(includeStartup = true)
+                    // Once per launch, after a short delay so it never competes with the first screen.
+                    viewModel.refreshTrendingIfStale(startup = true)
+                }
             }
 
             OwnTVTheme(

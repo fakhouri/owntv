@@ -28,6 +28,8 @@ import tv.own.owntv.core.sync.TrendingActivityTracker
 import tv.own.owntv.core.trending.TrendingAvailability
 import tv.own.owntv.core.trending.trendingAvailability
 import tv.own.owntv.core.sync.work.CatalogSyncScheduler
+import tv.own.owntv.features.home.TrendingRefreshResult
+import tv.own.owntv.features.home.TrendingRefresher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +40,7 @@ class HomeSettingsViewModel(
     private val trendingDao: TrendingDao,
     private val trendingActivity: TrendingActivityTracker,
     private val syncScheduler: CatalogSyncScheduler,
+    private val trendingRefresher: TrendingRefresher,
 ) : ViewModel() {
     val config: StateFlow<HomeConfig> = settings.activeProfileId
         .flatMapLatest { pid -> if (pid < 0) flowOf(HomeConfig()) else settings.homeConfig(pid) }
@@ -85,6 +88,28 @@ class HomeSettingsViewModel(
             building = active.keys.any { it in data.sourceIds },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrendingAvailability.WaitingForSync)
+
+    private val _manualRefresh = MutableStateFlow(false)
+
+    /** True for a moment after Refresh now queued a download, until the tracker (see [trendingAvailability]) takes over. */
+    val manualRefreshStarted: StateFlow<Boolean> = _manualRefresh.asStateFlow()
+
+    /**
+     * Settings › Home screen › Now trending › Refresh now, in every build. A forced refresh, throttled by
+     * [TrendingRefresher.MANUAL_COOLDOWN_MS] and ignored while one is already building or while offline;
+     * unlike [rebuildTrendingNow] it is safe to leave in front of everyone.
+     */
+    fun refreshTrendingNow() {
+        if (_manualRefresh.value || trendingAvailability.value == TrendingAvailability.Building) return
+        viewModelScope.launch {
+            val profileId = settings.activeProfileId.first()
+            if (trendingRefresher.refreshNow(profileId) != TrendingRefreshResult.STARTED) return@launch
+            _manualRefresh.value = true
+            // The tracker reports the build from the worker's side; this only covers the gap before it does.
+            delay(2_500)
+            _manualRefresh.value = false
+        }
+    }
 
     private val _devRebuild = MutableStateFlow(DevRebuildState.IDLE)
 

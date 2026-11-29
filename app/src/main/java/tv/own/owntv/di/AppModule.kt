@@ -4,6 +4,7 @@ import tv.own.owntv.features.sports.SportsPlayback
 import tv.own.owntv.features.pip.PictureInPicture
 import tv.own.owntv.features.sports.SportsSettingsViewModel
 import tv.own.owntv.features.sports.SportsViewModel
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
@@ -55,6 +56,17 @@ import tv.own.owntv.features.subtitles.SubtitleSearchViewModel
  * reordering is safe and a missing binding fails immediately, naming the type.
  */
 val appModule = module {
+    // Keeps Now trending fresh (startup, resume, and Home settings' Refresh now). One instance, so its
+    // lock and timers are shared by the shell and the settings screen.
+    single {
+        tv.own.owntv.features.home.TrendingRefresher.create(
+            context = androidContext(),
+            settings = get(),
+            sourceDao = get(),
+            connectivity = get(),
+            scheduler = get(),
+        )
+    }
     viewModelOf(::ShellViewModel)
     // Home's rails are core's, shared with the phone app; the view model only decorates them.
     // LiveEpgReader is registered because GuideReader now needs one: a guide row whose stored data

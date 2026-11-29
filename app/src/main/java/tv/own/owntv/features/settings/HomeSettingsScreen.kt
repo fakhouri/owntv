@@ -48,6 +48,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val settingsVm: SettingsViewModel = koinViewModel()
     val config by vm.config.collectAsStateWithLifecycle()
     val trendingAvailability by vm.trendingAvailability.collectAsStateWithLifecycle()
+    val manualRefreshStarted by vm.manualRefreshStarted.collectAsStateWithLifecycle()
     val heroPreviewEnabled by vm.heroPreviewEnabled.collectAsStateWithLifecycle()
     val androidTvHomeEnabled by settingsVm.androidTvHomeEnabled.collectAsStateWithLifecycle()
     val tvHomeRefresh by settingsVm.tvHomeRefresh.collectAsStateWithLifecycle()
@@ -66,7 +67,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ok = stringResource(R.string.common_ok)
     val back = stringResource(R.string.common_back)
     val layout = stringResource(R.string.settings_group_layout)
-    val rowCount = (if (trendingEnabled) 2 else 1) + config.settingsRows.size
+    val rowCount = (if (trendingEnabled) 3 else 1) + config.settingsRows.size
     StageFullPage(
         parents = listOf(layout),
         title = stringResource(R.string.settings_home_screen),
@@ -105,6 +106,19 @@ fun HomeSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 onClick = flip,
                 onStep = { step -> vm.setTrendingStyle(if (step < 0) HomeTrendingStyle.HERO else HomeTrendingStyle.POSTERS) },
                 help = settingHelp(null, styleTitle, stringResource(R.string.home_row_trending_description), styleValue, choices = styleValue.options, pinnable = false),
+            )
+            // Refresh now, in every build: a forced TMDB download, shown as "Rebuilding…" while the
+            // tracker reports a build (or for the moment after the press), so a second press does nothing.
+            val trendingRefreshing = trendingAvailability == TrendingAvailability.Building || manualRefreshStarted
+            val refreshTrendingTitle = stringResource(R.string.settings_refresh_now)
+            val refreshTrendingValue = if (trendingRefreshing) SettingValue.Action(stringResource(R.string.settings_rebuilding)) else null
+            StageSettingRow(
+                icon = OwnTVIcon.REFRESH,
+                title = refreshTrendingTitle,
+                desc = trendingStatus,
+                value = refreshTrendingValue,
+                onClick = { if (!trendingRefreshing) vm.refreshTrendingNow() },
+                help = SettingHelp(refreshTrendingTitle, trendingStatus, hints = settingHints(null, pinnable = false)),
             )
         }
 
